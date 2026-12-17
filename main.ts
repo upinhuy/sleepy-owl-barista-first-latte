@@ -472,8 +472,8 @@ function drawScene(cv: Canvas): void {
   cv.roundRect(MX - 150, 700, 300, 232, 26, C.terraDark, 0.18);
   cv.rect(MX - 150, 700, 300, 26, hex("#D97E4E"), 0.7); // rim light
   // latte surface
-  cv.ellipse(MX, 716, 132, 36, C.latte, 1);
-  cv.ellipse(MX, 716, 118, 30, hex("#EBCB96"), 1);
+  cv.ellipse(MX, 716, 138, 38, C.latte, 1);
+  cv.ellipse(MX, 716, 124, 32, hex("#EBCB96"), 1);
 
   // ================= PITCHER + POUR =================
   // right wing reaching out to hold the pitcher
@@ -489,78 +489,49 @@ function drawScene(cv: Canvas): void {
   // milk inside the pitcher mouth
   rotRect(cv, 758, 448, 62, 14, 0.38, C.milk, 1);
 
-  // --- milk stream: thin, clearly visible, from spout to the latte ---
+  // --- milk stream: thin, clearly visible, from spout into the heart ---
   cv.path([[712, 556], [690, 600], [668, 648], [640, 682], [612, 700]], 15, C.milk, 1);
   cv.path([[712, 556], [690, 600], [668, 648], [640, 682], [612, 700]], 6, hex("#FFFFFF"), 1);
-  // splash where the stream lands on the latte
-  cv.ellipse(612, 700, 16, 6, C.foam, 1);
 
-  // --- THE CROOKED HEART (the gag): big, ~25 deg tilted, lopsided ---
-  // parametric heart silhouette, so the notch and lobes read clearly;
-  // drawn AFTER the stream, so it sits on top of the pour
-  const HX = MX - 10;
+  // --- THE CROOKED HEART (the gag): big, ~30 deg tilted, lopsided ---
+  // One polygon with an explicit deep notch vertex: a big round left lobe,
+  // a smaller droopy right lobe, and a tail that veers sideways.
+  // Drawn in the latte-surface plane: rotate in surface coords, then squash
+  // vertically (tabletop perspective), so the tilt reads as lying on the latte.
+  const HX = 552;
   const HY = 716;
-  const ROT = -0.44; // ~ -25 degrees
-  const hcos = Math.cos(ROT);
-  const hsin = Math.sin(ROT);
-  const rawHeart: [number, number][] = [];
-  const HN = 72;
-  for (let i = 0; i < HN; i++) {
-    const t = (i / HN) * Math.PI * 2;
-    let x = 16 * Math.pow(Math.sin(t), 3);
-    let y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
-    y = -y; // lobes up
-    // asymmetry: left lobe big and round, right lobe small and droopy
-    if (x < 0) x *= 1.3;
-    else {
-      x *= 0.78;
-      y += 4;
+  const ROT = -0.26; // ~ -15 deg in surface plane -> ~ -33 deg apparent on screen
+  const SX = 95; // px per local unit, horizontal
+  const SY = 38; // px per local unit, vertical (perspective squash)
+  const cosR = Math.cos(ROT);
+  const sinR = Math.sin(ROT);
+  const toImg = ([lx, ly]: [number, number]): [number, number] => [
+    HX + (lx * cosR - ly * sinR) * SX,
+    HY + (lx * sinR + ly * cosR) * SY,
+  ];
+  // arc points on a circle (angles in radians, y-down coords), a0 -> a1
+  const arc = (cx: number, cy: number, r: number, a0: number, a1: number, n: number): [number, number][] => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= n; i++) {
+      const a = a0 + ((a1 - a0) * i) / n;
+      pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
     }
-    rawHeart.push([x, y]);
-  }
-  // rotate into the surface plane and squash y (perspective, gentler so the notch survives)
-  let hpts = rawHeart.map(([x, y]) => {
-    const rx = x * hcos - y * hsin;
-    const ry = (x * hsin + y * hcos) * 0.62;
-    return [rx, ry] as [number, number];
-  });
-  // normalise into a 150 x 88 box centred on the latte
-  let hMinX = Infinity;
-  let hMaxX = -Infinity;
-  let hMinY = Infinity;
-  let hMaxY = -Infinity;
-  for (const [x, y] of hpts) {
-    hMinX = Math.min(hMinX, x);
-    hMaxX = Math.max(hMaxX, x);
-    hMinY = Math.min(hMinY, y);
-    hMaxY = Math.max(hMaxY, y);
-  }
-  const hSx = 150 / (hMaxX - hMinX);
-  const hSy = 88 / (hMaxY - hMinY);
-  hpts = hpts.map(([x, y]) => {
-    const nx = (x - (hMinX + hMaxX) / 2) * hSx;
-    const ny = (y - (hMinY + hMaxY) / 2) * hSy;
-    // shear the tail sideways: the bottom tip veers off instead of pointing down
-    return [HX + nx + (ny + 44) * 0.42, HY + ny] as [number, number];
-  });
-  // latte-dark outline first, so the silhouette separates from the stream
-  const outPts = hpts.map(([x, y]) => [HX + (x - HX) * 1.07, HY + (y - HY) * 1.09] as [number, number]);
-  cv.poly(outPts, hex("#D9A85F"), 1);
-  cv.poly(hpts, C.foam, 1);
-  // latte-coloured notch wedge cut into the top, so the two lobes read apart
-  const notch = hpts.reduce((best, p) => (p[1] < best[1] ? p : best), hpts[0]);
-  cv.poly(
-    [
-      [notch[0] - 12, notch[1] - 2],
-      [notch[0] + 12, notch[1] - 2],
-      [notch[0] + 1, notch[1] + 16],
-    ],
-    C.latte,
-    1
-  );
-  // little foam drips that missed
-  cv.circle(HX + 88, HY + 10, 7, C.foam, 1);
-  cv.circle(HX + 104, HY + 16, 5, C.foam, 1);
+    return pts;
+  };
+  const D = Math.PI / 180;
+  const heartLocal: [number, number][] = [
+    // left lobe: from the notch, over the top, down the left side
+    ...arc(-0.48, -0.42, 0.55, 28 * D, -225 * D, 26),
+    // tail: left edge -> tip (veers to the side) -> right lobe
+    [0.3, 1.0],
+    // right lobe (smaller, droopy): up the right side, over the top, to the notch
+    ...arc(0.4, -0.3, 0.38, 55 * D, -202 * D, 22),
+  ];
+  const heartPts = heartLocal.map(toImg);
+  // dark latte outline first (slightly enlarged), so the silhouette separates
+  const outPts = heartPts.map(([x, y]) => [HX + (x - HX) * 1.06, HY + (y - HY) * 1.1] as [number, number]);
+  cv.poly(outPts, hex("#8A5A2E"), 1);
+  cv.poly(heartPts, C.foam, 1);
 
   // --- steam wisps above the mug (smooth sine curves) ---
   const steamPts = (x0: number, y0: number, y1: number, ph: number): [number, number][] => {
